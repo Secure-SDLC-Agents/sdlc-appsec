@@ -1,18 +1,22 @@
 {
-  "name": "example",
-  "displayName": "SDLC Agents: example",
+  "name": "appsec",
+  "displayName": "SDLC Agents: application security",
   "version": "0.1.0",
-  "description": "Template for SDLC Agents plugins. Replace with the agent's mission in one sentence.",
+  "description": "Reviews application code for what scanners cannot see, such as missing authorization and broken business rules, and helps the owner to decide and fix each security finding.",
   "author": {
     "name": "SDLC Agents maintainers"
   },
-  "homepage": "https://github.com/Secure-SDLC-Agents/sdlc-example",
-  "repository": "https://github.com/Secure-SDLC-Agents/sdlc-example",
+  "homepage": "https://github.com/Secure-SDLC-Agents/sdlc-appsec",
+  "repository": "https://github.com/Secure-SDLC-Agents/sdlc-appsec",
   "license": "Apache-2.0",
   "keywords": [
     "sdlc",
-    "devsecops",
-    "template"
+    "appsec",
+    "security-review",
+    "authorization",
+    "owasp",
+    "asvs",
+    "sarif"
   ],
   "engines": {
     "claude-code": ">=2.1.334"

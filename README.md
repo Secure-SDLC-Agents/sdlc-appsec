@@ -1,129 +1,75 @@
-# sdlc-plugin-template
+# sdlc-appsec
 
-GitHub template repository for **SDLC Agents** plugins. Every agent repository (`sdlc-appsec`, `sdlc-iac`, …) starts from it, so all agents share one layout, one set of contracts and one CI.
+Claude Code plugin `appsec` of [SDLC Agents](https://github.com/Secure-SDLC-Agents). It reviews application code for what scanners cannot see, above all missing authorization and broken business rules, and helps you to decide and fix each security finding. A script knows which files changed since their review, so a gate does not depend on memory.
 
-> Creating a new agent? Click **Use this template** (or `gh repo create Secure-SDLC-Agents/sdlc-<domain> --template Secure-SDLC-Agents/sdlc-plugin-template --public`), then follow [TEMPLATE-CHECKLIST.md](TEMPLATE-CHECKLIST.md).
+Design and limits: [spec](https://github.com/Secure-SDLC-Agents/sdlc-hub/blob/main/docs/specs/sdlc-appsec.md). Controls: [docs/CONTROLS.md](docs/CONTROLS.md).
 
-## Layout
+## Commands
 
-```text
-.claude-plugin/plugin.json      manifest: name, version, description, license, keywords, engines
-agents/example-reviewer.md      read-only reviewer subagent (pattern for every reviewer)
-skills/example-checklist/       domain checklist + references/ loaded on demand
-skills/review/                  slash command /example:review
-bin/example-findings            SARIF → findings converter, on PATH while the plugin is enabled
-scripts/                        Python 3.9+ standard-library helpers and their unittest suite
-schemas/                        vendored contracts from sdlc-hub + SOURCE (hub commit)
-evals/<case>/                   prompt.md + graders/*.md, run locally with `claude plugin eval`
-docs/CONTROLS.md                control IDs this plugin owns
-```
+Only you can start them.
 
-The rules behind this layout are in the hub's [agent design standard](https://github.com/Secure-SDLC-Agents/sdlc-hub/blob/main/docs/standards/agent-design-standard.md).
+| Command | What it does |
+|---|---|
+| `/appsec:review [file or folder]` | Reads the code without a current review, shows the findings, asks for your rating and records them. Also verifies the security requirements |
+| `/appsec:import <report.sarif>` | Adds the findings of another scanner, for example `claude-security` |
+| `/appsec:triage` | Goes through the open findings with you: fix, false positive or accepted risk |
+| `/appsec:fix <finding id>` | Writes a test that shows the weakness, then the fix, then runs all tests |
+
+A normal order: write code, `/appsec:review`, `/appsec:fix` for what you want to fix, `/appsec:review` for the changed files, `/sdlc:gate implementation`.
 
 ## Install
 
-Needs Claude Code 2.1.334 or later (`engines` in `plugin.json`) and Python 3.9 or later for the helpers.
-
-Plugins are installed from the `sdlc-hub` marketplace, which pins each plugin to a release tag and commit SHA:
-
-```text
-/plugin install example --marketplace Secure-SDLC-Agents/sdlc-hub
-```
-
-To link an application, add the hub to the app's `.claude/settings.json` (`extraKnownMarketplaces` + `enabledPlugins`) and install with `--scope project`; the hub's README has the full steps.
-
-## Develop and test locally
+Needs Claude Code 2.1.334 or later, Python 3.9 or later, and an app that is linked with `/sdlc:init` ([`sdlc-core`](https://github.com/Secure-SDLC-Agents/sdlc-core)). Run this in the app's folder:
 
 ```bash
-claude plugin validate --strict .                  # manifest, agents, skills
-python3 -m unittest discover -s scripts/tests -v   # helper scripts
-claude --plugin-dir .                              # try the plugin in a session without installing it
+claude plugin install appsec@sdlc-hub --scope project
 ```
 
-Claude Code 2.1.336 to 2.1.345 fail `--strict` on every plugin that has a `bin/` folder. Use another version to validate.
+**With other security plugins.** Anthropic's `security-guidance` warns while code is written, and fits well. Set `ENABLE_CODE_SECURITY_REVIEW=0` in the `env` part of the app's `.claude/settings.json` to turn off its own model reviews: they would repeat this review on your plan. `claude-security` is optional: you install and run it, and `/appsec:import` reads its report.
 
-**Evals run on your machine, never in CI** (decision D17 in the hub). They call a model and count toward your Claude plan, so CI has no API key and runs only free checks. Run them before a release, 3 runs per case (the default), and put the results in the pull request:
+## Helpers
 
-```bash
-claude plugin eval . --ablation none --no-publish --max-cost-usd 2
-```
+Python scripts without dependencies. They print JSON.
 
-- `--ablation none` skips the comparison run without the plugin.
-- `--no-publish` keeps the report on your machine; `evals/results/` is git-ignored.
-- While tuning, run one case once: add `--case <name> --runs 1`.
-- An eval run cannot ask for permission. When a case runs a helper, grant it by name and by full path: `--allow-tools "Bash(example-findings *)" "Bash($PWD/bin/example-findings *)"`.
-
-## Findings converter
-
-`bin/example-findings` turns SARIF 2.1.0 reports into one `sdlc-findings/v1` document. Python 3.9 or later, standard library only.
-
-```bash
-example-findings --domain APPSEC --producer example --control-map map.json \
-  --output .sdlc/findings/example.json semgrep.sarif
-```
-
-**Which results become findings.** SARIF gives each result a `kind`; the default is `fail`.
-
-| `kind` | Result |
+| Helper | Use |
 |---|---|
-| `fail`, missing or unknown | A finding |
-| `pass`, `notApplicable`, `informational` | Skipped: the tool says there is no problem |
-| `open`, `review` | A finding with `confidence: low`. The tool could not decide, and "not decided" is not "passed", so a person checks it. The evidence says so |
+| `appsec-check [--path PATH]` | Lists the files without a current review and the requirements without a place. Exit code 0: pass, 1: fail, 2: the app is not linked or a file cannot be used |
+| `appsec-record --request JSON` | Stores a review and your decisions. Exit code 1: the request has an error and nothing was stored |
+| `appsec-import --tool NAME REPORT.sarif` | Turns a report into `.sdlc/findings/appsec-NAME.json` |
 
-A suppressed result, for example one with a `nosemgrep` comment, stays a finding, and its evidence says that it was suppressed. Only `.sdlc/exceptions.yaml` accepts a risk, because an exception has an owner and an end date.
+## What it does not do
 
-An `open` or `review` finding can still block a gate, like any other finding of its severity. Fix it, or accept the risk with an owner and an end date.
+- "Reviewed" does not mean "secure". A model can miss a weakness, and it can be wrong. High findings are checked twice, and you decide.
+- It does not scan for secrets, known patterns or vulnerable packages. [`sdlc-guardrails`](https://github.com/Secure-SDLC-Agents/sdlc-guardrails) does that in CI.
+- It does not attack a running app, and it does not review infrastructure, pipelines or test quality.
 
-**Severity.** The first of these that has a value wins:
+## Data
 
-1. the control map;
-2. `properties.claudeSecurityPlugin.severity`, from Anthropic's `claude-security` plugin. Unknown values are ignored;
-3. `security-severity`, a CVSS-style score;
-4. the SARIF `level` of the result, then of the rule.
+Nothing leaves your machine except your normal Claude Code session.
 
-A `claude-security` finding that is older than the scanned change keeps its real severity and stays `open`. Its evidence says that it is older, and the gate treats it like any other finding. Without a known severity it becomes `medium` (or the rule's default level), because its `level: note` states its age and not its severity.
+| File | In Git | Content |
+|---|---|---|
+| `docs/sdlc/reports/appsec/review.json` | yes | A hash for each reviewed file, the place of each requirement that is met, the number of open findings |
+| `.sdlc/findings/appsec*.json` | no | The findings with their attack path. Keep these files: no other copy exists |
 
-**Confidence.** The first of these that has a value wins:
+## Develop
 
-1. `low` for `open` and `review` results;
-2. `properties.claudeSecurityPlugin.confidence`;
-3. `properties["zizmor/confidence"]`, from zizmor;
-4. the rule's tag `LOW CONFIDENCE`, `MEDIUM CONFIDENCE` or `HIGH CONFIDENCE`, from Semgrep, which gives every rule the precision `very-high`;
-5. the rule's `precision`, a CodeQL convention;
-6. `medium`.
-
-At assurance level `high` a medium finding blocks a gate only when its confidence is `high`, so this value matters.
-
-**Control map.** Each entry maps a rule id glob to a control ID, or to an object with `control`, `severity` or both:
-
-```json
-{
-  "rules": {
-    "*.md5-used-as-password": { "control": "APPSEC-001", "severity": "critical" },
-    "generic.secrets.*": { "severity": "high" },
-    "javascript.*": "APPSEC-002"
-  }
-}
+```bash
+claude plugin validate --strict .
+python3 -m unittest discover -s scripts/tests
+claude --plugin-dir .
 ```
 
-- The first matching entry that sets a value wins, separately for control and severity. Put specific globs first.
-- When the map changes a severity, the evidence names both values.
-- Use it to correct a scanner's rating for every app. Do not lower a severity to get one app through a gate: that needs an entry in `.sdlc/exceptions.yaml`, with an owner and an end date.
+`scripts/sarif_to_findings.py` comes from `sdlc-plugin-template` ([`scripts/SOURCE`](scripts/SOURCE)). Change it there first.
 
-**Output.** `--output` writes only `.sdlc/findings/<name>.json` in the current folder, so run it from the project root. It refuses every other path, also when `..` or a symbolic link leads there. It also refuses the name `sdlc.json` in any case: that file belongs to `sdlc-core`, and `sdlc-gate` never lets its findings block. Use the plugin's own name. Without `--output` the document goes to standard output.
+**Evals** call a model and count toward your Claude plan, so they run on your machine and never in CI. `strict` cases must pass 3 of 3 runs, `lenient` ones 2 of 3.
 
-**Exit codes.** 0: converted. 1: a finding is at or above `--fail-on`. 2: usage, input or output error.
+```bash
+claude plugin eval . --scaffold --ablation none --no-publish --max-cost-usd 15 -j 2 --allow-tools Write Edit "Bash(appsec-check *)" "Bash(appsec-record *)" "Bash($PWD/bin/appsec-check *)" "Bash($PWD/bin/appsec-record *)" "Bash(npm test *)" "Bash(node --test *)"
+```
 
-## Release
-
-1. Merge the change through a PR, with Conventional Commit messages and an updated `CHANGELOG.md` and `version` in `plugin.json`.
-2. Tag the merged commit: `claude plugin tag --push` (creates `<plugin>--v<version>`).
-3. Open a PR in `sdlc-hub` that moves this plugin's marketplace entry to the new tag and commit SHA.
-
-## Security
-
-Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
+Add `--case <name> --runs 1` to try one case. The scaffolds copy the example app in `scripts/tests/fixtures/good-app`, which the unit tests use too.
 
 ## License
 
-[Apache-2.0](LICENSE)
+Apache-2.0

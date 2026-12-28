@@ -1,0 +1,23 @@
+schema: sdlc-profile/v1
+app:
+  name: orders-api
+  description: Customers order goods and staff refunds them
+  type: [api]
+repository:
+  visibility: private
+stack:
+  language: typescript
+  databases: [postgresql]
+hosting:
+  cloud: aws
+  runtime: ec2-docker-compose
+  environments: [prod]
+exposure: internet
+data:
+  classification: confidential
+  pii: true
+  payments: false
+  health: false
+ai:
+  uses_llm: false
+assurance_level: standard
