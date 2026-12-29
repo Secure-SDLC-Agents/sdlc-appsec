@@ -25,6 +25,8 @@ Needs Claude Code 2.1.334 or later, Python 3.9 or later, and an app that is link
 claude plugin install appsec@sdlc-hub --scope project
 ```
 
+`sdlc` 0.1.0 does not have APPSEC-050 and APPSEC-060 in its catalog yet, so its gate does not list them. Findings that this plugin records already block that gate. Later versions of `sdlc` also run `appsec-check` in the gate.
+
 **With other security plugins.** Anthropic's `security-guidance` warns while code is written, and fits well. Set `ENABLE_CODE_SECURITY_REVIEW=0` in the `env` part of the app's `.claude/settings.json` to turn off its own model reviews: they would repeat this review on your plan. `claude-security` is optional: you install and run it, and `/appsec:import` reads its report.
 
 ## Helpers
